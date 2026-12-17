@@ -345,8 +345,8 @@ function editProd(id){
   openSheet(shTop(id?'ویرایش کالا':'کالای جدید')+`
   <div class="g2"><div><label>کد کالا</label><input id="pc" inputmode="numeric" value="${esc(p.code||'')}"></div><div><label>نام کالا</label><input id="pn" value="${esc(p.name||'')}"></div>
   <div><label>قیمت خرید (تومان)</label><input id="pb" inputmode="decimal" value="${p.buy||''}"></div><div><label>قیمت فروش (تومان)</label><input id="ps" inputmode="decimal" value="${p.sell||''}"></div>
-  <div><label>موجودی اول دوره</label><input id="po" inputmode="decimal" value="${p.opening||''}"></div><div><label>انقضا (اختیاری)</label><input id="pe" placeholder="1406/08" value="${esc(p.exp||'')}"></div></div>
-  <div class="note">قیمت خرید به‌عنوان بهای اولیه است؛ با هر فاکتور خرید، میانگین موزون بهای تمام‌شده خودکار به‌روز می‌شود.</div>
+  <div><label>موجودی اول دوره</label><input id="po" inputmode="decimal" value="${p.opening||''}"></div><div><label>انقضا (اختیاری)</label><input id="pe" placeholder="مثلاً 12/27 یا 1406/08" value="${esc(p.exp||'')}" oninput="expHint()" onfocus="expHint()"></div></div>
+  <div class="note" id="peh" hidden></div><div class="note">قیمت خرید به‌عنوان بهای اولیه است؛ با هر فاکتور خرید، میانگین موزون بهای تمام‌شده خودکار به‌روز می‌شود.</div>
   <div class="row" style="margin-top:10px"><button class="btn sp" onclick="saveProd('${id||''}')">ذخیره</button>${id?`<button class="btn d" onclick="delProd('${id}')">حذف</button>`:''}</div>`);
 }
 function saveProd(id){
@@ -586,40 +586,85 @@ function openSettings(){
   <button class="btn w" style="margin-top:12px" onclick="saveSettings()">ذخیره</button>`);
 }
 function saveSettings(){S.cfg={...S.cfg,shop:$('#sn').value.trim()||'دفتر فروش',low:num($('#sl').value),try:num($('#st').value),amd:num($('#sa').value),font:$('#sf').value};saveCfg();closeSheet();toast('تنظیمات ذخیره شد')}
+const VER=11;
+function inApp(){
+  try{
+    if(sessionStorage.getItem('twa')==='1')return true;
+    if((document.referrer||'').startsWith('android-app://')){sessionStorage.setItem('twa','1');return true}
+    return ['standalone','fullscreen','minimal-ui'].some(m=>matchMedia('(display-mode: '+m+')').matches)||navigator.standalone===true;
+  }catch(e){return false}
+}
+let pendFile=null;
+function showReady(name){
+  openSheet(shTop('فایل آماده است')+`<div class="note">${esc(name)}</div><button class="btn w" onclick="shareReady()">ذخیره یا ارسال فایل</button><button class="btn g w" style="margin-top:8px" onclick="downloadReady()">دانلود مستقیم</button>`);
+}
+async function shareReady(){
+  if(!pendFile)return;
+  try{await navigator.share({files:[pendFile],title:pendFile.name});if(/^backup/.test(pendFile.name))markBackup();closeSheet();toast('انجام شد')}
+  catch(e){if(e&&e.name!=='AbortError')toast('اشتراک‌گذاری ممکن نشد؛ «دانلود مستقیم» را بزنید')}
+}
+function downloadReady(){
+  if(!pendFile)return;const u=URL.createObjectURL(pendFile),l=document.createElement('a');l.href=u;l.download=pendFile.name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('دانلود شروع شد')
+}
+const MIME={json:'application/json',csv:'text/csv',pdf:'application/pdf',png:'image/png',txt:'text/plain'};
 async function dl(name,data){
   let d=null;try{d=window.claude&&await window.claude.use('downloads')}catch(e){}
-  if(!d){try{const u=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'})),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('فایل دانلود شد')}catch(e){toast('دانلود ممکن نشد')}return}
-  try{await d.save({filename:name,data});toast('فایل ذخیره شد')}catch(e){if(e.code!=='declined')toast('ذخیره فایل ممکن نشد')}
+  if(d){try{await d.save({filename:name,data});toast('فایل ذخیره شد');return true}catch(e){if(e.code!=='declined')toast('ذخیره فایل ممکن نشد');return false}}
+  const ext=(name.split('.').pop()||'').toLowerCase(),blob=data instanceof Blob?data:new Blob([data],{type:MIME[ext]||'application/octet-stream'});
+  const app=inApp();
+  if((app||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||''))&&navigator.share&&navigator.canShare){
+    const nm=ext==='json'?name+'.txt':name,f=new File([blob],nm,{type:ext==='json'?'text/plain':(MIME[ext]||blob.type)});
+    try{if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});toast('مقصد را انتخاب کنید (Files، تلگرام و ...)');return true}}catch(e){if(e&&e.name==='AbortError')return false;pendFile=f;showReady(nm);return false}
+  }
+  try{const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+    if(app){toast('اگر فایل در پوشه‌ی دانلودها نیامد، دکمه‌ی «اشتراک‌گذاری بکاپ» یا «کپی متن بکاپ» را بزنید');return false}
+    toast('دانلود شروع شد');return true}
+  catch(e){toast('دانلود ممکن نشد؛ از «کپی متن بکاپ» استفاده کنید');return false}
 }
 const csvc=v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const csv=(h,rows)=>'﻿'+[h,...rows].map(r=>r.map(csvc).join(',')).join('\r\n');
 function openBackup(){
-  openSheet(shTop('بکاپ و خروجی')+`<div class="note">${mode==='cloud'?'اطلاعات شما همین حالا روی حساب ذخیره می‌شود. بکاپ فایل برای اطمینان بیشتر است.':'اطلاعات فقط روی همین مرورگر است؛ بکاپ منظم بگیرید.'}</div>
-  <button class="btn w" onclick="exportJson()">دانلود بکاپ کامل (JSON)</button>
-  <label>بازیابی از فایل بکاپ (بعد از انتخاب فایل، جایگزینی یا ادغام را انتخاب می‌کنید)</label><input type="file" accept=".json,application/json" onchange="restoreJson(this.files[0])">
-  <label>تست سالم بودن فایل بکاپ (بدون بازیابی)</label><input type="file" accept=".json,application/json" onchange="testJson(this.files[0])"><div id="tbx" class="note" hidden></div>
+  const lb=S.cfg.lastBackup;
+  openSheet(shTop('بکاپ و خروجی')+`<div class="note">${mode==='cloud'?'اطلاعات شما همین حالا روی حساب ذخیره می‌شود. بکاپ فایل برای اطمینان بیشتر است.':'اطلاعات فقط روی همین مرورگر است؛ بکاپ منظم بگیرید.'}<br>${lb?'آخرین بکاپ: '+fa(jnow(new Date(lb))):'هنوز بکاپ نگرفته‌اید.'}<br><small>نسخه‌ی برنامه: ${fa(VER)}${inApp()?' · حالت اپ نصب‌شده':''}</small></div>
+  <button class="btn w" onclick="exportJson()">دانلود بکاپ کامل (فایل)</button>
+  <div class="row" style="margin-top:8px"><button class="btn g sp" onclick="shareBackup()">اشتراک‌گذاری بکاپ</button><button class="btn g sp" onclick="copyBackup()">کپی متن بکاپ</button></div>
+  <textarea id="bkTxt" class="txt" readonly hidden style="margin-top:8px;direction:ltr"></textarea>
+  <div class="note">اگر دکمه‌ی دانلود فایلی نساخت (مثلاً داخل APK)، «اشتراک‌گذاری» را بزنید و فایل را در Files، تلگرام یا Saved Messages ذخیره کنید. یا «کپی متن بکاپ» را بزنید و در یادداشت پیست کنید.</div>
+  <label>بازیابی از فایل بکاپ</label><input type="file" onchange="restoreJson(this.files[0])">
+  <label>یا متن بکاپ را اینجا پیست کنید</label><textarea id="bkIn" class="txt" style="min-height:90px;direction:ltr"></textarea><button class="btn g w" style="margin-top:6px" onclick="restorePasted()">بازیابی از متن</button>
+  <label>تست سالم بودن فایل بکاپ (بدون بازیابی)</label><input type="file" onchange="testJson(this.files[0])"><div id="tbx" class="note" hidden></div>
   <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn s g" onclick="exCsv('p')">اکسل کالاها</button><button class="btn s g" onclick="exCsv('c')">اکسل مشتریان</button><button class="btn s g" onclick="exCsv('i')">اکسل فاکتورها</button></div>`);
 }
-function exportJson(){S.cfg.lastBackup=Date.now();saveCfg();dl('backup-'+jnow().replace(/\//g,'-')+'.json',JSON.stringify({v:1,S},null,1))}
+function backupText(){return JSON.stringify({v:1,S},null,1)}
+function markBackup(){S.cfg.lastBackup=Date.now();saveCfg()}
+async function exportJson(){const t=backupText();if(await dl('backup-'+jnow().replace(/\//g,'-')+'.json',t))markBackup()}
+async function shareBackup(){
+  const f=new File([backupText()],'backup-'+jnow().replace(/\//g,'-')+'.json.txt',{type:'text/plain'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:f.name});markBackup();return}}catch(e){if(e&&e.name==='AbortError')return}
+  toast('اشتراک‌گذاری فایل در اینجا پشتیبانی نمی‌شود؛ «کپی متن بکاپ» را بزنید')
+}
+async function copyBackup(){
+  const t=backupText();
+  try{await navigator.clipboard.writeText(t);markBackup();toast('بکاپ کپی شد؛ در یادداشت یا Saved Messages پیست کنید')}
+  catch(e){const el=$('#bkTxt');if(el){el.hidden=false;el.value=t;el.select()}toast('متن انتخاب شد؛ با نگه‌داشتن انگشت کپی کنید')}
+}
+function restorePasted(){const t=($('#bkIn').value||'').trim();if(!t)return toast('متن بکاپ را پیست کنید');restoreText(t)}
 function exCsv(k){
   const c=compute();
   if(k==='p'){let a=0,b=0,t=0;const rows=S.products.map(p=>{const st=c.P[p.id].stock,av=Math.round(c.P[p.id].avg),n=Math.max(0,st);a+=n;b+=n*av;t+=n*(+p.sell||0);return[p.code,p.name,st,av,p.sell,n*av]});rows.push(['جمع کل',S.products.length+' قلم',a,'','',Math.round(b)],['ارزش کل به قیمت فروش','','','','',Math.round(t)]);dl('kala.csv',csv(['کد','نام','موجودی فعلی','بهای خرید','قیمت فروش','ارزش انبار'],rows))}
   if(k==='c')dl('moshtarian.csv',csv(['نام','تلفن','آدرس','مانده فعلی'],S.customers.map(x=>[x.name,x.phone,x.addr,Math.round(c.C[x.id])])));
   if(k==='i')dl('faktorha.csv',csv(['شماره','تاریخ','نوع','مشتری','ارز','مبلغ تومان'],S.invoices.map(v=>{const cu=S.customers.find(x=>x.id===v.cid);return[v.num,v.date,typeName[v.type],cu?cu.name:'',CUR[v.cur||'IRT'],Math.round(c.R.tot[v.id]||0)]})));
 }
-function restoreJson(f){
-  if(!f)return;const rd=new FileReader();
-  rd.onload=()=>{
-    try{
-      const j=JSON.parse(rd.result),D=j.S||j;
-      if(!D||typeof D!=='object'||!Array.isArray(D.products))return toast('فایل بکاپ معتبر نیست');
-      pendRestore=D;const n=c=>fa((D[c]||[]).length);
-      openSheet(shTop('بازیابی بکاپ')+`<div class="note">فایل سالم است: ${n('products')} کالا، ${n('customers')} مشتری، ${n('invoices')} فاکتور، ${n('banks')} حساب.</div>
-      <div class="card"><h2>جایگزینی کامل</h2><div class="muted">اطلاعات فعلی پاک می‌شود و برنامه دقیقاً مثل زمان بکاپ می‌شود. مناسب وقتی است که اطلاعات از دست رفته یا می‌خواهید به یک بکاپ قدیمی برگردید.</div><button class="btn d w" id="rr" style="margin-top:8px" onclick="doRestore('replace')">جایگزینی کامل</button></div>
-      <div class="card"><h2>ادغام</h2><div class="muted">چیزی پاک نمی‌شود. موارد بکاپ اضافه می‌شوند و مواردی که هم‌شناسه‌اند با نسخه‌ی بکاپ جایگزین می‌شوند. مناسب وقتی است که اطلاعات دو دستگاه را یکی می‌کنید.</div><button class="btn w" style="margin-top:8px" onclick="doRestore('merge')">ادغام</button></div>`);
-    }catch(e){toast('خواندن فایل ممکن نشد')}
-  };
-  rd.readAsText(f);
+function restoreJson(f){if(!f)return;const rd=new FileReader();rd.onload=()=>restoreText(rd.result);rd.readAsText(f)}
+function restoreText(txt){
+  try{
+    const j=JSON.parse(txt),D=j.S||j;
+    if(!D||typeof D!=='object'||!Array.isArray(D.products))return toast('فایل بکاپ معتبر نیست');
+    pendRestore=D;const n=c=>fa((D[c]||[]).length);
+    openSheet(shTop('بازیابی بکاپ')+`<div class="note">بکاپ سالم است: ${n('products')} کالا، ${n('customers')} مشتری، ${n('invoices')} فاکتور، ${n('banks')} حساب.</div>
+    <div class="card"><h2>جایگزینی کامل</h2><div class="muted">اطلاعات فعلی پاک می‌شود و برنامه دقیقاً مثل زمان بکاپ می‌شود. مناسب وقتی است که اطلاعات از دست رفته یا می‌خواهید به یک بکاپ قدیمی برگردید.</div><button class="btn d w" id="rr" style="margin-top:8px" onclick="doRestore('replace')">جایگزینی کامل</button></div>
+    <div class="card"><h2>ادغام</h2><div class="muted">چیزی پاک نمی‌شود. موارد بکاپ اضافه می‌شوند و مواردی که هم‌شناسه‌اند با نسخه‌ی بکاپ جایگزین می‌شوند. مناسب وقتی است که اطلاعات دو دستگاه را یکی می‌کنید.</div><button class="btn w" style="margin-top:8px" onclick="doRestore('merge')">ادغام</button></div>`);
+  }catch(e){toast('متن یا فایل بکاپ خوانده نشد')}
 }
 function doRestore(m){
   if(!pendRestore)return;
@@ -829,13 +874,37 @@ async function saveStockPdf(){
 }
 const FONTS={vazir:"'Vazirmatn','Tahoma','Segoe UI',sans-serif",system:"Tahoma,'Segoe UI',system-ui,sans-serif",big:"'Vazirmatn','Tahoma','Segoe UI',sans-serif"};
 function applyFont(){const k=S.cfg.font||'vazir';document.documentElement.style.setProperty('--font',FONTS[k]||FONTS.vazir);document.body.style.fontSize=k==='big'?'17px':'';}
+const GM=['ژانویه','فوریه','مارس','آوریل','مه','ژوئن','ژوئیه','اوت','سپتامبر','اکتبر','نوامبر','دسامبر'];
+function parseExp(str){
+  const t=en(str||'').trim().split(/[\/\-.\s]+/).filter(Boolean).map(Number);
+  if(t.length<2||t.length>3||t.some(x=>!Number.isFinite(x)))return null;
+  let [a,b,c]=t,y,m,cal;
+  if(a>=1300&&a<1600){cal='j';y=a;m=b}
+  else if(a>=1900&&a<2300){cal='g';y=a;m=b}
+  else if(t.length===3&&c>=1900&&c<2300){cal='g';y=c;m=b>12?a:b}
+  else if(t.length===3&&c>=1300&&c<1600){cal='j';y=c;m=b>12?a:b}
+  else if(t.length===2&&b>=1900&&b<2300){cal='g';y=b;m=a}
+  else if(t.length===2&&b>=1300&&b<1600){cal='j';y=b;m=a}
+  else if(t.length===2&&a<=99&&b<=99){cal='g';if(a<=12){m=a;y=2000+b}else if(b<=12){m=b;y=2000+a}else return null}
+  else return null;
+  if(!(m>=1&&m<=12))return null;
+  return{cal,y,m};
+}
+function expKey(p){const r=parseExp(p.exp);return r?(r.cal==='j'?r.y+621:r.y)*12+r.m:1e9}
 function expState(p){
-  const t=en(p.exp||'').split('/'),y=+t[0],m=+t[1];if(!y||!m)return null;
-  const n=jnow().split('/'),d=(y*12+m)-(+n[0]*12+ +n[1]);
+  const r=parseExp(p.exp);if(!r)return null;
+  let cur;if(r.cal==='j'){const n=jnow().split('/');cur=+n[0]*12+ +n[1]}else{const d=new Date();cur=d.getFullYear()*12+d.getMonth()+1}
+  const d=(r.y*12+r.m)-cur;
   return d<0?'expired':d<=2?'soon':null;
 }
+function expHint(){
+  const el=$('#peh'),v=($('#pe')||{}).value;if(!el)return;
+  if(!v||!v.trim()){el.hidden=true;return}
+  const r=parseExp(v);el.hidden=false;
+  el.textContent=r?'شناخته شد: '+(r.cal==='j'?MONTHS[r.m-1]+' '+fa(r.y)+' (شمسی)':GM[r.m-1]+' '+fa(r.y)+' (میلادی)'):'تاریخ شناخته نشد. مثال: ۱۲/۲۷ یا ۲۰۲۷/۱۲ یا ۱۴۰۶/۰۸';
+}
 function openExpiry(){
-  const l=S.products.filter(p=>expState(p)).sort((a,b)=>String(en(a.exp)).localeCompare(String(en(b.exp))));
+  const l=S.products.filter(p=>expState(p)).sort((a,b)=>expKey(a)-expKey(b));
   openSheet(shTop('انقضای کالاها')+`<div class="note">کالاهایی که منقضی شده‌اند یا تا دو ماه دیگر منقضی می‌شوند.</div><div class="card">${l.map(p=>`<div class="item" onclick="editProd('${p.id}')"><div class="m"><b>${esc(p.name)}</b><small>انقضا ${fa(esc(p.exp))}</small></div><span class="pill ${expState(p)==='expired'?'bad':'warn'}">${expState(p)==='expired'?'منقضی':'نزدیک انقضا'}</span></div>`).join('')||'<div class="empty">موردی نیست.</div>'}</div>`);
 }
 function vBank(c){
@@ -880,6 +949,7 @@ function settleFromList(vid,iid){
   i.paid=true;i.pd=jnow();v.paid=Math.min(calc(v).total,(+v.paid||0)+(+i.amt||0));put('invoices',v);toast('قسط تسویه شد');setTimeout(openInstallments,60);
 }
 init();
+inApp();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 
