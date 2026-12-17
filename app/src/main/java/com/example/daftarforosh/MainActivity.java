@@ -131,23 +131,23 @@ public class MainActivity extends Activity {
             try {
                 DownloadManager.Request request =
                     new DownloadManager.Request(Uri.parse(url));
+request.setNotificationVisibility(
+    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
 
-                request.setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+request.setDestinationInExternalPublicDir(
+    Environment.DIRECTORY_DOWNLOADS,
+    URLUtil.guessFileName(url, disposition, mimeType)
+);
 
-                request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    URLUtil.guessFileName(url, disposition, mimeType)
-                DownloadManager manager =
-                    (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                manager.enqueue(request);
+DownloadManager manager =
+    (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+manager.enqueue(request);
 
-            } catch (Exception e) {
-                Toast.makeText(this, "دانلود انجام نشد",
-                    Toast.LENGTH_SHORT).show();
-            }
-        });
-
+} catch (Exception e) {
+    Toast.makeText(this, "دانلود انجام نشد",
+        Toast.LENGTH_SHORT).show();
+}
+});
         setContentView(webView);
         webView.loadUrl("file:///android_asset/www/index.html");
     }
