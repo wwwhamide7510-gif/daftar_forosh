@@ -25,6 +25,7 @@ import java.io.FileOutputStream;
 
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.URLUtil;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -136,8 +137,7 @@ public class MainActivity extends Activity {
 
                 request.setDestinationInExternalPublicDir(
                     Environment.DIRECTORY_DOWNLOADS,
-                    DownloadManager.Request.getFileName(url));
-
+                    URLUtil.guessFileName(url, disposition, mimeType)
                 DownloadManager manager =
                     (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                 manager.enqueue(request);
