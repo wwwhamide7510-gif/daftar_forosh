@@ -904,29 +904,97 @@ async function copyStory(){
   const t=storyItems().map(p=>`${p.name}${p.code?' ('+fa(p.code)+')':''} — ${fm(p.price)} تومان`).join('\n'),e=$('#stTxt');
   e.style.display='block';e.value=t;e.select();try{await navigator.clipboard.writeText(t);toast('کپی شد')}catch(x){toast('متن انتخاب شد؛ کپی کنید')}
 }
+
 async function stockCanvases(){
   try{await document.fonts.load('800 30px Vazirmatn')}catch(e){}
   const c=compute();let ta=0,tb=0,tsell=0;
-  const rows=S.products.map(p=>{const st=c.P[p.id].stock,av=c.P[p.id].avg,n=Math.max(0,st);ta+=n;tb+=n*av;tsell+=n*(+p.sell||0);return{t:'r',name:p.name,code:p.code,st,av,sell:+p.sell||0,val:n*av}});
-  rows.push({t:'s',a:'تعداد کل موجودی',b:fa(ta)+' عدد'},{t:'s',a:'ارزش کل (قیمت خرید)',b:fm(tb)+' تومان'},{t:'s',a:'ارزش کل (قیمت فروش)',b:fm(tsell)+' تومان'},{t:'s',a:'اختلاف فروش و خرید',b:fm(tsell-tb)+' تومان',bold:1});
-  const per=20,pages=Math.max(1,Math.ceil(rows.length/per)),W=1080,H=1528,F='Vazirmatn,Tahoma,sans-serif',out=[];
+  const rows=S.products.map(p=>{
+    const st=c.P[p.id].stock,av=c.P[p.id].avg,n=Math.max(0,st);
+    ta+=n;tb+=n*av;tsell+=n*(+p.sell||0);
+    return{
+      t:'r',name:p.name,code:p.code,st,av,
+      sell:+p.sell||0,val:n*av,
+      exp:p.exp||'-',status:expState(p)
+    };
+  });
+  rows.push(
+    {t:'s',a:'تعداد کل موجودی',b:fa(ta)+' عدد'},
+    {t:'s',a:'ارزش کل (قیمت خرید)',b:fm(tb)+' تومان'},
+    {t:'s',a:'ارزش کل (قیمت فروش)',b:fm(tsell)+' تومان'},
+    {t:'s',a:'اختلاف فروش و خرید',b:fm(tsell-tb)+' تومان',bold:1}
+  );
+
+  const per=20,pages=Math.max(1,Math.ceil(rows.length/per));
+  const W=1080,H=1528,F='Vazirmatn,Tahoma,sans-serif',out=[];
+
   for(let pg=0;pg<pages;pg++){
-    const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
-    x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#0e6a60';x.fillRect(0,0,W,150);
-    x.direction='rtl';x.textAlign='right';x.fillStyle='#fff';x.font='800 50px '+F;x.fillText(fit(x,S.cfg.shop||'',600),W-60,80);x.font='400 28px '+F;x.fillText('گزارش موجودی انبار',W-60,125);
-    x.textAlign='left';x.font='400 28px '+F;x.fillText(fa(jnow()),60,80);x.fillText('صفحه '+fa(pg+1)+' از '+fa(pages),60,125);
-    let y=180;x.fillStyle='#0e6a60';x.fillRect(40,y,W-80,60);x.fillStyle='#fff';x.font='800 25px '+F;
-    x.textAlign='right';x.fillText('نام کالا',W-60,y+40);x.textAlign='center';x.fillText('کد',735,y+40);x.fillText('موجودی',625,y+40);x.fillText('بهای خرید',500,y+40);x.fillText('قیمت فروش',370,y+40);x.textAlign='left';x.fillText('ارزش انبار',60,y+40);
+    const cv=document.createElement('canvas');
+    cv.width=W;cv.height=H;
+    const x=cv.getContext('2d');
+
+    x.fillStyle='#fff';x.fillRect(0,0,W,H);
+    x.fillStyle='#0e6a60';x.fillRect(0,0,W,150);
+    x.direction='rtl';x.textAlign='right';x.fillStyle='#fff';
+    x.font='800 50px '+F;
+    x.fillText(fit(x,S.cfg.shop||'',600),W-60,80);
+    x.font='400 28px '+F;
+    x.fillText('گزارش موجودی انبار',W-60,125);
+
+    x.textAlign='left';
+    x.fillText(fa(jnow()),60,80);
+    x.fillText('صفحه '+fa(pg+1)+' از '+fa(pages),60,125);
+
+    let y=180;
+    x.fillStyle='#0e6a60';x.fillRect(40,y,W-80,60);
+    x.fillStyle='#fff';x.font='800 23px '+F;
+
+    x.textAlign='right';x.fillText('نام کالا',W-60,y+40);
+    x.textAlign='center';
+    x.fillText('کد',790,y+40);
+    x.fillText('انقضا',680,y+40);
+    x.fillText('موجودی',565,y+40);
+    x.fillText('بهای خرید',440,y+40);
+    x.fillText('قیمت فروش',305,y+40);
+    x.textAlign='left';x.fillText('ارزش انبار',60,y+40);
+
     y+=60;
     rows.slice(pg*per,(pg+1)*per).forEach((r,i)=>{
-      x.fillStyle=r.t==='s'?'#e3eeeb':i%2?'#fff':'#eef5f3';x.fillRect(40,y,W-80,62);x.fillStyle=(r.t==='r'&&r.st<=(+S.cfg.low||0))?'#b3303f':'#12201e';
-      if(r.t==='r'){x.font='400 25px '+F;x.textAlign='right';x.fillText(fit(x,r.name,330),W-60,y+41);x.textAlign='center';x.fillText(fa(r.code||'-'),735,y+41);x.fillText(fa(r.st),625,y+41);x.fillText(fm(r.av),500,y+41);x.fillText(fm(r.sell),370,y+41);x.textAlign='left';x.fillText(fm(r.val),60,y+41)}
-      else{x.font=(r.bold?'800 29px ':'400 27px ')+F;x.textAlign='right';x.fillText(r.a,W-60,y+42);x.textAlign='left';x.fillText(r.b,60,y+42)}
-      y+=62});
+      x.fillStyle=r.t==='s'?'#e3eeeb':i%2?'#fff':'#eef5f3';
+      x.fillRect(40,y,W-80,62);
+
+      if(r.t==='r'){
+        x.fillStyle=r.status==='expired'?'#b3303f':
+          r.status==='soon'?'#b36b00':
+          r.st<=(+S.cfg.low||0)?'#b3303f':'#12201e';
+
+        x.font='400 23px '+F;
+        x.textAlign='right';
+        x.fillText(fit(x,r.name,240),W-60,y+41);
+
+        x.textAlign='center';
+        x.fillText(fa(r.code||'-'),790,y+41);
+        x.fillText(fa(r.exp),680,y+41);
+        x.fillText(fa(r.st),565,y+41);
+        x.fillText(fm(r.av),440,y+41);
+        x.fillText(fm(r.sell),305,y+41);
+
+        x.textAlign='left';
+        x.fillText(fm(r.val),60,y+41);
+      }else{
+        x.fillStyle='#12201e';
+        x.font=(r.bold?'800 29px ':'400 27px ')+F;
+        x.textAlign='right';
+        x.fillText(r.a,W-60,y+42);
+        x.textAlign='left';
+        x.fillText(r.b,60,y+42);
+      }
+      y+=62;
+    });
     out.push(cv);
   }
   return out;
 }
+
 async function saveStockPdf(){
   if(!S.products.length)return toast('کالایی ثبت نشده است');
   const cvs=await stockCanvases();dl('anbar-'+jnow().replace(/\//g,'-')+'.pdf',pdfMulti(cvs));
