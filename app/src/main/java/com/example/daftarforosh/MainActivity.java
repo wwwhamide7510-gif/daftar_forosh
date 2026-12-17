@@ -43,7 +43,17 @@ public class MainActivity extends Activity {
                     if (android.os.Build.VERSION.SDK_INT >= 29) {
                         ContentValues values = new ContentValues();
                         values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                        values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                        String mimeType = "application/octet-stream";
+
+if (fileName.endsWith(".csv")) {
+    mimeType = "text/csv";
+} else if (fileName.endsWith(".json")) {
+    mimeType = "application/json";
+} else if (fileName.endsWith(".pdf")) {
+    mimeType = "application/pdf";
+}
+
+values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
                         values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
 
                         Uri uri = getContentResolver().insert(
