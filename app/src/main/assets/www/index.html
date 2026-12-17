@@ -607,19 +607,78 @@ function downloadReady(){
   if(!pendFile)return;const u=URL.createObjectURL(pendFile),l=document.createElement('a');l.href=u;l.download=pendFile.name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('دانلود شروع شد')
 }
 const MIME={json:'application/json',csv:'text/csv',pdf:'application/pdf',png:'image/png',txt:'text/plain'};
+
 async function dl(name,data){
-  let d=null;try{d=window.claude&&await window.claude.use('downloads')}catch(e){}
-  if(d){try{await d.save({filename:name,data});toast('فایل ذخیره شد');return true}catch(e){if(e.code!=='declined')toast('ذخیره فایل ممکن نشد');return false}}
-  const ext=(name.split('.').pop()||'').toLowerCase(),blob=data instanceof Blob?data:new Blob([data],{type:MIME[ext]||'application/octet-stream'});
+  const ext=(name.split('.').pop()||'').toLowerCase();
+  const blob=data instanceof Blob
+    ? data
+    : new Blob([data],{type:MIME[ext]||'application/octet-stream'});
+
+  // ذخیره مستقیم در پوشه Downloads از طریق Android
+  if(window.Android && typeof window.Android.saveBackup==='function'){
+    try{
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      const chunk=0x8000;
+      for(let i=0;i<bytes.length;i+=chunk){
+        binary+=String.fromCharCode(...bytes.subarray(i,i+chunk));
+      }
+      const base64=btoa(binary);
+      window.Android.saveBackup(name,base64);
+      return true;
+    }catch(e){
+      toast('ذخیره بکاپ در گوشی ممکن نشد');
+      return false;
+    }
+  }
+
+  // سایر محیط‌ها
+  let d=null;
+  try{d=window.claude&&await window.claude.use('downloads')}catch(e){}
+  if(d){
+    try{
+      await d.save({filename:name,data});
+      toast('فایل ذخیره شد');
+      return true;
+    }catch(e){
+      if(e.code!=='declined')toast('ذخیره فایل ممکن نشد');
+      return false;
+    }
+  }
+
   const app=inApp();
   if((app||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||''))&&navigator.share&&navigator.canShare){
-    const nm=ext==='json'?name+'.txt':name,f=new File([blob],nm,{type:ext==='json'?'text/plain':(MIME[ext]||blob.type)});
-    try{if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nm});toast('مقصد را انتخاب کنید (Files، تلگرام و ...)');return true}}catch(e){if(e&&e.name==='AbortError')return false;pendFile=f;showReady(nm);return false}
+    const nm=ext==='json'?name+'.txt':name;
+    const f=new File([blob],nm,{type:ext==='json'?'text/plain':(MIME[ext]||blob.type)});
+    try{
+      if(navigator.canShare({files:[f]})){
+        await navigator.share({files:[f],title:nm});
+        toast('مقصد را انتخاب کنید');
+        return true;
+      }
+    }catch(e){
+      if(e&&e.name==='AbortError')return false;
+      pendFile=f;
+      showReady(nm);
+      return false;
+    }
   }
-  try{const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
-    if(app){toast('اگر فایل در پوشه‌ی دانلودها نیامد، دکمه‌ی «اشتراک‌گذاری بکاپ» یا «کپی متن بکاپ» را بزنید');return false}
-    toast('دانلود شروع شد');return true}
-  catch(e){toast('دانلود ممکن نشد؛ از «کپی متن بکاپ» استفاده کنید');return false}
+
+  try{
+    const u=URL.createObjectURL(blob);
+    const l=document.createElement('a');
+    l.href=u;
+    l.download=name;
+    document.body.appendChild(l);
+    l.click();
+    l.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),4000);
+    toast('دانلود شروع شد');
+    return true;
+  }catch(e){
+    toast('دانلود ممکن نشد');
+    return false;
+  }
 }
 const csvc=v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const csv=(h,rows)=>'﻿'+[h,...rows].map(r=>r.map(csvc).join(',')).join('\r\n');
