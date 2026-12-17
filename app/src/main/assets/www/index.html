@@ -710,12 +710,121 @@ async function copyBackup(){
   catch(e){const el=$('#bkTxt');if(el){el.hidden=false;el.value=t;el.select()}toast('متن انتخاب شد؛ با نگه‌داشتن انگشت کپی کنید')}
 }
 function restorePasted(){const t=($('#bkIn').value||'').trim();if(!t)return toast('متن بکاپ را پیست کنید');restoreText(t)}
+
 function exCsv(k){
+  if(typeof XLSX==='undefined'){
+    toast('کتابخانه اکسل بارگذاری نشده است');
+    return;
+  }
+
   const c=compute();
-  if(k==='p'){let a=0,b=0,t=0;const rows=S.products.map(p=>{const st=c.P[p.id].stock,av=Math.round(c.P[p.id].avg),n=Math.max(0,st);a+=n;b+=n*av;t+=n*(+p.sell||0);return[p.code,p.name,st,av,p.sell,n*av]});rows.push(['جمع کل',S.products.length+' قلم',a,'','',Math.round(b)],['ارزش کل به قیمت فروش','','','','',Math.round(t)]);dl('kala.csv',csv(['کد','نام','موجودی فعلی','بهای خرید','قیمت فروش','ارزش انبار'],rows))}
-  if(k==='c')dl('moshtarian.csv',csv(['نام','تلفن','آدرس','مانده فعلی'],S.customers.map(x=>[x.name,x.phone,x.addr,Math.round(c.C[x.id])])));
-  if(k==='i')dl('faktorha.csv',csv(['شماره','تاریخ','نوع','مشتری','ارز','مبلغ تومان'],S.invoices.map(v=>{const cu=S.customers.find(x=>x.id===v.cid);return[v.num,v.date,typeName[v.type],cu?cu.name:'',CUR[v.cur||'IRT'],Math.round(c.R.tot[v.id]||0)]})));
+  const wb=XLSX.utils.book_new();
+  let data=[],name='',sheet='';
+
+  if(k==='p'){
+    let totalStock=0,totalBuy=0,totalSell=0;
+
+    data=S.products.map(p=>{
+      const st=c.P[p.id].stock;
+      const av=Math.round(c.P[p.id].avg);
+      const n=Math.max(0,st);
+      const sell=+p.sell||0;
+      totalStock+=n;
+      totalBuy+=n*av;
+      totalSell+=n*sell;
+
+      return [
+        p.code||'',p.name||'',st,av,sell,n*av
+      ];
+    });
+
+    data.push(
+      ['','','','','',''],
+      ['جمع کل','','',totalStock,'',Math.round(totalBuy)],
+      ['ارزش کل به قیمت فروش','','','','',Math.round(totalSell)]
+    );
+
+    data=[
+      ['کد','نام کالا','موجودی فعلی','بهای خرید','قیمت فروش','ارزش انبار'],
+      ...data
+    ];
+    name='kala.xlsx';
+    sheet='کالاها';
+  }
+
+  else if(k==='c'){
+    data=[
+      ['نام مشتری','تلفن','آدرس','مانده فعلی'],
+      ...S.customers.map(x=>[
+        x.name||'',x.phone||'',x.addr||'',
+        Math.round(c.C[x.id]||0)
+      ])
+    ];
+    name='moshtarian.xlsx';
+    sheet='مشتریان';
+  }
+
+  else if(k==='i'){
+    data=[
+      ['شماره فاکتور','تاریخ','نوع','مشتری','ارز','مبلغ تومان'],
+      ...S.invoices.map(v=>{
+        const cu=S.customers.find(x=>x.id===v.cid);
+        return [
+          v.num||'',v.date||'',typeName[v.type]||'',
+          cu?cu.name:'',CUR[v.cur||'IRT']||'',
+          Math.round(c.R.tot[v.id]||0)
+        ];
+      })
+    ];
+    name='faktorha.xlsx';
+    sheet='فاکتورها';
+  }
+  else return;
+
+  const ws=XLSX.utils.aoa_to_sheet(data);
+
+  ws['!views']=[{rightToLeft:true}];
+  ws['!cols']=data[0].map((_,i)=>({
+    wch:[18,25,18,18,18,22][i]||18
+  }));
+
+  const range=XLSX.utils.decode_range(ws['!ref']);
+  for(let R=range.s.r;R<=range.e.r;R++){
+    for(let C=range.s.c;C<=range.e.c;C++){
+      const cell=ws[XLSX.utils.encode_cell({r:R,c:C})];
+      if(!cell)continue;
+      cell.s={
+        alignment:{
+          horizontal:'right',
+          vertical:'center',
+          readingOrder:2
+        },
+        font:{
+          name:'Tahoma',
+          sz:11,
+          bold:R===0
+        },
+        fill:R===0?{
+          patternType:'solid',
+          fgColor:{rgb:'DDEFEA'}
+        }:undefined
+      };
+    }
+  }
+
+  XLSX.utils.book_append_sheet(wb,ws,sheet);
+
+  const out=XLSX.write(wb,{
+    bookType:'xlsx',
+    type:'array',
+    cellStyles:true
+  });
+
+  dl(name,new Blob([out],{
+    type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  }));
 }
+
 function restoreJson(f){if(!f)return;const rd=new FileReader();rd.onload=()=>restoreText(rd.result);rd.readAsText(f)}
 function restoreText(txt){
   try{
