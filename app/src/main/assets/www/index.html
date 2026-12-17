@@ -648,7 +648,7 @@ async function dl(name,data){
 
   const app=inApp();
   if((app||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||''))&&navigator.share&&navigator.canShare){
-    const nm=ext==='json'?name+'.txt':name;
+   const nm=name;
     const f=new File([blob],nm,{type:ext==='json'?'text/plain':(MIME[ext]||blob.type)});
     try{
       if(navigator.canShare({files:[f]})){
